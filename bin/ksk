@@ -1,0 +1,115 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+namespace Kanti\Secrets;
+
+if (!class_exists(Secrets::class)) {
+    require_once __DIR__ . '/../src/Secrets.php';
+}
+
+use Exception;
+
+use function file_exists;
+use function file_get_contents;
+use function getcwd;
+use function preg_match;
+use function str_starts_with;
+
+use const FILE_APPEND;
+use const PHP_EOL;
+
+$colorRed = "\033[31m";
+$colorGreen = "\033[32m";
+$colorYellow = "\033[33m";
+$colorDarkGrey = "\033[30m";
+$colorBlue = "\033[34m";
+$colorLightBlue = "\033[36m";
+$colorReset = "\033[0m";
+
+$envFile = file_exists('.env') ? file_get_contents('.env') : null;
+// if the .env file is not found we create it with a random key
+// if the .env file is found but no key is set we add a random key
+// if the .env file is found and a key is set we do nothing
+
+$warning = $colorRed . 'keep this private and do not commit it' . $colorReset;
+$file = $colorGreen . getcwd() . '/.env' . $colorReset;
+if ($envFile === null) {
+    file_put_contents('.env', 'KSK_KEY=' . Secrets::generateKey() . PHP_EOL, FILE_APPEND);
+    echo 'Created ' . $file . ' file with random key (' . $warning . ')' . PHP_EOL;
+    exit(255);
+}
+
+if (preg_match('/(\s\n|^)KSK_KEY=.*/', $envFile) === 0) {
+    file_put_contents('.env', 'KSK_KEY=' . Secrets::generateKey() . PHP_EOL, FILE_APPEND);
+    echo 'Added random key to ' . $file . ' file (' . $warning . ')' . PHP_EOL;
+    exit(255);
+}
+
+echo 'Key already set in ' . $file . ' file' . PHP_EOL;
+
+$file = file_get_contents('.env');
+// set $_ENV['KSK_KEY'] = value from .env file
+$lines = explode(PHP_EOL, $file);
+foreach ($lines as $line) {
+    if (str_starts_with($line, 'KSK_KEY=')) {
+        $key = explode('=', $line)[1];
+        $_ENV['KSK_KEY'] = $key;
+        break;
+    }
+}
+
+echo 'KSK_KEY=' . $colorYellow . $_ENV['KSK_KEY'] . $colorReset . PHP_EOL;
+
+// iterate all files in the current directory
+// search for Secrets::decrypt()
+// show file and line number
+// show line content
+// show decrypted value
+
+$files = scandir(getcwd());
+foreach ($files as $file) {
+    if (!is_file($file)) {
+        continue;
+    }
+    $fileContent = file($file);
+    foreach ($fileContent as $lineNumber => $line) {
+        if (!preg_match('/Secrets::decrypt\([\'"](.*)[\'"]\)/', $line, $matches)) {
+            continue;
+        }
+        // use borader around the found usage
+        echo '╔════════════════════ ═══ ══ ═  ═' . PHP_EOL;
+        echo '║ Found usage:' . PHP_EOL;
+        echo '║ File: ' . $colorLightBlue . getcwd() . '/' . $file . ':' . ($lineNumber + 1) . $colorReset . PHP_EOL;
+        $value = null;
+        try {
+            $value = Secrets::decrypt($matches[1]);
+            echo '║ value: "' . $colorGreen . $value . $colorReset . '"' . PHP_EOL;
+        } catch (Exception $e) {
+            echo '║ Error: ' . $colorRed . $e->getMessage() . $colorReset . PHP_EOL;
+        } finally {
+            prepCodeLine($fileContent, $lineNumber - 3, $colorDarkGrey);
+            prepCodeLine($fileContent, $lineNumber - 2, $colorDarkGrey);
+            prepCodeLine($fileContent, $lineNumber - 1, $colorDarkGrey);
+            $additional = ' <--- '.$colorRed.'ERROR' . $colorReset;
+            if($value !== null) {
+                $additional = $colorReset . ' <--- "'. $colorGreen . $value . $colorReset . '"';
+            }
+            prepCodeLine($fileContent, $lineNumber - 0, $colorBlue, $additional);
+            prepCodeLine($fileContent, $lineNumber + 1, $colorDarkGrey);
+            prepCodeLine($fileContent, $lineNumber + 2, $colorDarkGrey);
+            prepCodeLine($fileContent, $lineNumber + 3, $colorDarkGrey);
+            echo '╚════════════════════ ═══ ══ ═  ═' . PHP_EOL;
+        }
+    }
+}
+
+function prepCodeLine(array $fileContent, int $lineNumber, string $color, string $additional = ''): void
+{
+    $colorReset = "\033[0m";
+    if ($lineNumber < 0 || $lineNumber >= count($fileContent)) {
+        return;
+    }
+    echo '║ ' . $color . rtrim($fileContent[$lineNumber], "\n\r") . $additional . $colorReset . PHP_EOL;
+}

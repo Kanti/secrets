@@ -1,0 +1,34 @@
+{
+  "name": "kanti/secrets",
+  "description": "Allows to commit encrypted Secrets",
+  "type": "library",
+  "authors": [
+    {
+      "name": "Matthias Vogel",
+      "email": "git@kanti.de"
+    }
+  ],
+  "require": {
+    "php": "^8.2",
+    "ext-sodium": "*"
+  },
+  "require-dev": {
+    "pluswerk/grumphp-config": "^7.1"
+  },
+  "autoload": {
+    "psr-4": {
+      "Kanti\\Secrets\\": "src/"
+    }
+  },
+  "bin": [
+    "bin/ksk"
+  ],
+  "config": {
+    "allow-plugins": {
+      "ergebnis/composer-normalize": true,
+      "phpro/grumphp": true,
+      "phpstan/extension-installer": true,
+      "pluswerk/grumphp-config": true
+    }
+  }
+}
